@@ -1,0 +1,220 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Account profile and usage quota for a Matrix Code user (strictly owner-isolated PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["starter", "pro", "team"]
+        },
+        "creditsUsed": {
+          "type": "number"
+        },
+        "creditsLimit": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "plan",
+        "creditsUsed",
+        "creditsLimit",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BuilderProject": {
+      "title": "BuilderProject",
+      "description": "A user-owned AI-generated web application project.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "category": {
+          "type": "string",
+          "enum": ["saas", "landing", "dashboard", "portfolio", "tool"]
+        },
+        "activeFragmentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "messageCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "description",
+        "category",
+        "activeFragmentId",
+        "messageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProjectMessage": {
+      "title": "ProjectMessage",
+      "description": "A single conversational prompt or assistant response inside a project.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"]
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12000
+        },
+        "fragmentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "role", "content", "fragmentId", "createdAt"]
+    },
+    "CodeFragment": {
+      "title": "CodeFragment",
+      "description": "A versioned snapshot of generated HTML, CSS, and JavaScript code.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "version": {
+          "type": "number"
+        },
+        "htmlContent": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "cssContent": {
+          "type": "string",
+          "maxLength": 60000
+        },
+        "jsContent": {
+          "type": "string",
+          "maxLength": 80000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "summary",
+        "version",
+        "htmlContent",
+        "cssContent",
+        "jsContent",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private account profile and generation credit balance owned strictly by userId."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/BuilderProject" },
+      "description": "Workspace projects owned strictly by ownerId."
+    },
+    "/projects/{projectId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ProjectMessage" },
+      "description": "Ordered prompt and response chat history scoped to the owning project."
+    },
+    "/projects/{projectId}/fragments/{fragmentId}": {
+      "schema": { "$ref": "#/entities/CodeFragment" },
+      "description": "Versioned HTML, CSS, and JS snapshots scoped to the owning project."
+    }
+  }
+}

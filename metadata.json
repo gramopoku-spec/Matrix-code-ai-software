@@ -1,0 +1,6 @@
+{
+  "name": "Matrix Code",
+  "description": "Build modern web apps and SaaS interfaces from natural-language prompts with live sandboxed preview, code explorer, version history, and cloud project sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

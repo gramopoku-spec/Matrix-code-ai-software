@@ -1,0 +1,341 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOptionalId(val) {
+      return val is string && val.size() <= 128 && val.matches('^[a-zA-Z0-9_\\-]*$');
+    }
+
+    function isProjectOwner(projectId) {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/projects/$(projectId))
+        && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'email',
+          'plan',
+          'creditsUsed',
+          'creditsLimit',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'plan',
+          'creditsUsed',
+          'creditsLimit',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && data.email is string
+        && data.email.size() >= 1
+        && data.email.size() <= 200
+        && data.plan in ['starter', 'pro', 'team']
+        && data.creditsUsed is number
+        && data.creditsUsed >= 0
+        && data.creditsLimit is number
+        && data.creditsLimit >= 0
+        && data.creditsLimit <= 10000
+        && data.creditsUsed <= data.creditsLimit
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data, projectId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'name',
+          'description',
+          'category',
+          'activeFragmentId',
+          'messageCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'name',
+          'description',
+          'category',
+          'activeFragmentId',
+          'messageCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string
+        && isValidId(data.id)
+        && data.id == projectId
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 100
+        && data.description is string
+        && data.description.size() <= 320
+        && data.category in ['saas', 'landing', 'dashboard', 'portfolio', 'tool']
+        && isOptionalId(data.activeFragmentId)
+        && data.messageCount is number
+        && data.messageCount >= 0
+        && data.messageCount <= 5000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data, messageId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'role',
+          'content',
+          'fragmentId',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'role',
+          'content',
+          'fragmentId',
+          'createdAt'
+        ])
+        && data.id is string
+        && isValidId(data.id)
+        && data.id == messageId
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.role in ['user', 'assistant']
+        && data.content is string
+        && data.content.size() >= 1
+        && data.content.size() <= 12000
+        && isOptionalId(data.fragmentId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFragment(data, fragmentId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'title',
+          'summary',
+          'version',
+          'htmlContent',
+          'cssContent',
+          'jsContent',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'title',
+          'summary',
+          'version',
+          'htmlContent',
+          'cssContent',
+          'jsContent',
+          'createdAt'
+        ])
+        && data.id is string
+        && isValidId(data.id)
+        && data.id == fragmentId
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.summary is string
+        && data.summary.size() <= 600
+        && data.version is number
+        && data.version >= 1
+        && data.version <= 1000
+        && data.htmlContent is string
+        && data.htmlContent.size() <= 120000
+        && data.cssContent is string
+        && data.cssContent.size() <= 60000
+        && data.jsContent is string
+        && data.jsContent.size() <= 80000
+        && data.createdAt is timestamp;
+    }
+
+    // ---------- /users/{userId} (Strict Owner-Only PII) ----------
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && request.auth.token.email is string
+        && incoming().email == request.auth.token.email
+        && incoming().plan == 'starter'
+        && incoming().creditsUsed == 0
+        && incoming().creditsLimit == 50
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().plan == existing().plan
+        && incoming().creditsLimit == existing().creditsLimit
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update display name
+          (incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+          ||
+          // Action: Record consumed generation credit (monotonic increment only)
+          (incoming().diff(existing()).affectedKeys().hasOnly(['creditsUsed', 'updatedAt'])
+            && incoming().creditsUsed >= existing().creditsUsed
+            && incoming().creditsUsed <= existing().creditsLimit)
+        );
+
+      allow delete: if false;
+    }
+
+    // ---------- /projects/{projectId} ----------
+    match /projects/{projectId} {
+      allow get: if isVerifiedUser()
+        && isValidId(projectId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(projectId)
+        && isValidProject(incoming(), projectId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(projectId)
+        && existing().ownerId == request.auth.uid
+        && isValidProject(incoming(), projectId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Rename or update project metadata
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'category', 'updatedAt'])
+          ||
+          // Action: Set active fragment or update counters
+          incoming().diff(existing()).affectedKeys().hasOnly(['activeFragmentId', 'messageCount', 'updatedAt'])
+          ||
+          // Action: Switch active fragment version
+          incoming().diff(existing()).affectedKeys().hasOnly(['activeFragmentId', 'updatedAt'])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(projectId)
+        && existing().ownerId == request.auth.uid;
+
+      // ---------- /projects/{projectId}/messages/{messageId} ----------
+      match /messages/{messageId} {
+        allow get: if isVerifiedUser()
+          && isValidId(projectId)
+          && isValidId(messageId)
+          && isProjectOwner(projectId);
+
+        allow list: if isVerifiedUser()
+          && isProjectOwner(projectId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(projectId)
+          && isValidId(messageId)
+          && isValidMessage(incoming(), messageId)
+          && incoming().createdAt == request.time
+          && isProjectOwner(projectId);
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(projectId)
+          && isValidId(messageId)
+          && isProjectOwner(projectId);
+      }
+
+      // ---------- /projects/{projectId}/fragments/{fragmentId} ----------
+      match /fragments/{fragmentId} {
+        allow get: if isVerifiedUser()
+          && isValidId(projectId)
+          && isValidId(fragmentId)
+          && isProjectOwner(projectId);
+
+        allow list: if isVerifiedUser()
+          && isProjectOwner(projectId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(projectId)
+          && isValidId(fragmentId)
+          && isValidFragment(incoming(), fragmentId)
+          && incoming().createdAt == request.time
+          && isProjectOwner(projectId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(projectId)
+          && isValidId(fragmentId)
+          && isValidFragment(incoming(), fragmentId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().version == existing().version
+          && incoming().createdAt == existing().createdAt
+          && isProjectOwner(projectId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['htmlContent', 'cssContent', 'jsContent', 'summary']);
+
+        allow delete: if isVerifiedUser()
+          && isValidId(projectId)
+          && isValidId(fragmentId)
+          && isProjectOwner(projectId);
+      }
+    }
+  }
+}
